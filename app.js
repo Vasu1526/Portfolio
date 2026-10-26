@@ -7,7 +7,10 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 
 let remoteReady = false, syncTimer = null, syncing = false, syncAgain = false;
 const K = 'mfpm.v1', TYPES = ['Lumpsum', 'SIP', 'SWP', 'Redemption', 'Switch-In', 'Switch-Out'], OUT = ['SWP', 'Redemption', 'Switch-Out'];
-const TABS = [['dash', 'Dashboard'], ['hold', 'Holdings'], ['tx', 'Transactions'], ['sip', 'SIP / SWP'], ['nav', 'NAV'], ['fund', 'Funds'], ['imp', 'Import']];
+const ALL_TABS = [['dash', 'Dashboard'], ['hold', 'Holdings'], ['tx', 'Transactions'], ['sip', 'SIP / SWP'], ['nav', 'NAV'], ['fund', 'Funds'], ['imp', 'Import']];
+const HEADER_TABS = ALL_TABS.filter(([k]) => ['dash', 'hold', 'tx'].includes(k));
+const DRAWER_TABS = ALL_TABS.filter(([k]) => !['dash', 'hold', 'tx'].includes(k));
+const TABS = ALL_TABS; // keep for compatibility
 let S = JSON.parse(localStorage.getItem(K) || 'null') || { funds: [], txns: [], sips: [], navs: {}, ran: {} }, tab = 'dash', pend = [], seq = 0, autoSeq = 0;
 
 const $ = s => document.querySelector(s), m = (a, f) => a.map(f).join('');
@@ -1208,10 +1211,23 @@ function render() {
     $('#dist').innerHTML = '<option value="">Dist</option>' +
         m(dists, d => `<option${d === curDist ? ' selected' : ''}>${esc(d)}</option>`);
 
+    // Header: only Dashboard, Holdings, Transactions
     $('#tabs').innerHTML = m(
-        TABS,
+        HEADER_TABS,
         ([k, l]) => `<a href="#${k}" class="${k === tab ? 'on' : ''}">${l}</a>`
     );
+
+    // Drawer: only tabs NOT shown in the header (SIP/SWP, NAV, Funds, Import)
+    const drawerNav = document.getElementById('drawer-tabs');
+    if (drawerNav) {
+        drawerNav.innerHTML = m(
+            DRAWER_TABS,
+            ([k, l]) => `<a href="#${k}" class="${k === tab ? 'on' : ''}">${l}</a>`
+        );
+        drawerNav.querySelectorAll('a').forEach(a => {
+            a.addEventListener('click', () => { if (typeof closeDrawer === 'function') closeDrawer(); });
+        });
+    }
 
     $('#view').innerHTML = S.funds.length || tab === 'imp'
         ? V[tab]()

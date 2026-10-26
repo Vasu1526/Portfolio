@@ -19,11 +19,6 @@
             <button id="drawer-close" onclick="closeDrawer()" aria-label="Close menu">✕</button>
         </div>
         <nav id="drawer-tabs"></nav>
-        <!-- Drawer portfolio + distributor selectors -->
-        <div id="drawer-selectors" style="display:flex;flex-direction:column;gap:8px;padding:12px 16px;border-bottom:1px solid var(--b)">
-            <select id="pf-drawer"></select>
-            <select id="dist-drawer"></select>
-        </div>
         <div id="drawer-actions">
             <button id="bNav-drawer">↻ Refresh NAV</button>
             <button id="bRun-drawer">▶ Run due SIP/SWP</button>
@@ -35,7 +30,7 @@
     <header>
         <div id="header-top">
             <!-- Hamburger button - only shown on mobile -->
-            <button id="hamburger" onclick="openDrawer()" aria-label="Open menu">
+            <button id="hamburger" onclick="toggleDrawer()" aria-label="Toggle menu">
                 <span></span>
                 <span></span>
                 <span></span>
@@ -47,7 +42,8 @@
         <!-- Distributor selector: visible on both desktop and mobile -->
         <select id="dist"></select>
         <nav id="tabs"></nav>
-        <div class="actions">
+        <!-- Action buttons hidden from header on all screens; drawer proxies clicks to these -->
+        <div class="actions" aria-hidden="true" style="display:none">
             <button id="bNav">↻ Refresh NAV</button>
             <button id="bRun">▶ Run due SIP/SWP</button>
             <label class="btn">Load workbook<input type="file" id="wb" accept=".xlsx,.xls" hidden></label>
@@ -65,52 +61,28 @@
         function openDrawer() {
             document.getElementById('drawer').classList.add('open');
             document.getElementById('drawer-overlay').classList.add('show');
+            document.getElementById('hamburger').classList.add('is-open');
             document.body.style.overflow = 'hidden';
         }
         function closeDrawer() {
             document.getElementById('drawer').classList.remove('open');
             document.getElementById('drawer-overlay').classList.remove('show');
+            document.getElementById('hamburger').classList.remove('is-open');
             document.body.style.overflow = '';
         }
-        // Sync drawer nav tabs with main tabs
-        function syncDrawer() {
-            const tabsMain = document.getElementById('tabs');
-            const tabsDrawer = document.getElementById('drawer-tabs');
-            if (tabsMain && tabsDrawer) {
-                tabsDrawer.innerHTML = tabsMain.innerHTML;
-                // Close drawer when a nav link is tapped
-                tabsDrawer.querySelectorAll('a').forEach(a => {
-                    a.addEventListener('click', closeDrawer);
-                });
-            }
+        function toggleDrawer() {
+            document.getElementById('drawer').classList.contains('open')
+                ? closeDrawer()
+                : openDrawer();
         }
-        // Wire up drawer buttons
+
+        // Wire drawer action buttons → hidden real buttons (app.js binds those)
         document.getElementById('bNav-drawer').onclick = () => { closeDrawer(); document.getElementById('bNav').click(); };
         document.getElementById('bRun-drawer').onclick = () => { closeDrawer(); document.getElementById('bRun').click(); };
         document.getElementById('bExp-drawer').onclick = () => { closeDrawer(); document.getElementById('bExp').click(); };
-        document.getElementById('wb-drawer').onchange = e => { if (e.target.files[0]) document.getElementById('wb').dispatchEvent(Object.assign(new Event('change'), { target: e.target })); };
-
-        // Sync drawer selectors (pf + dist) with main header selectors
-        function syncDrawerSelectors() {
-            const pfMain = document.getElementById('pf');
-            const pfDrawer = document.getElementById('pf-drawer');
-            const distMain = document.getElementById('dist');
-            const distDrawer = document.getElementById('dist-drawer');
-            if (pfMain && pfDrawer) {
-                pfDrawer.innerHTML = pfMain.innerHTML;
-                pfDrawer.value = pfMain.value;
-                pfDrawer.onchange = () => { pfMain.value = pfDrawer.value; pfMain.dispatchEvent(new Event('change')); };
-            }
-            if (distMain && distDrawer) {
-                distDrawer.innerHTML = distMain.innerHTML;
-                distDrawer.value = distMain.value;
-                distDrawer.onchange = () => { distMain.value = distDrawer.value; distMain.dispatchEvent(new Event('change')); };
-            }
-        }
-
-        // Observe the main render to keep drawer tabs in sync
-        const renderObserver = new MutationObserver(() => { syncDrawer(); syncDrawerSelectors(); });
-        renderObserver.observe(document.getElementById('tabs'), { childList: true, subtree: true });
+        document.getElementById('wb-drawer').onchange = e => {
+            if (e.target.files[0]) document.getElementById('wb').dispatchEvent(Object.assign(new Event('change'), { target: e.target }));
+        };
     </script>
 </body>
 

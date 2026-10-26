@@ -40,7 +40,10 @@ header {
     display: flex;
     flex-wrap: wrap;
     gap: 12px;
-    align-items: center
+    align-items: center;
+    position: sticky;
+    top: 0;
+    z-index: 50;
 }
 
 h1 {
@@ -48,9 +51,11 @@ h1 {
     margin: 0
 }
 
-/* On desktop, header-top flows inline like normal header children */
+/* header-top always shows hamburger + title inline */
 #header-top {
-    display: contents;
+    display: flex;
+    align-items: center;
+    gap: 10px;
 }
 
 nav {
@@ -192,6 +197,12 @@ td small {
     max-width: 360px
 }
 
+/* Amount ₹ input in Add Transaction form */
+#fa {
+    width: 120px;
+    min-width: 120px;
+}
+
 h3 {
     margin: 18px 0 8px
 }
@@ -224,9 +235,9 @@ h3 {
     opacity: 1
 }
 
-/* ---- Hamburger button (hidden on desktop) ---- */
+/* ---- Hamburger button — always visible on ALL screen sizes ---- */
 #hamburger {
-    display: none;
+    display: flex;
     flex-direction: column;
     justify-content: center;
     align-items: center;
@@ -238,6 +249,12 @@ h3 {
     background: transparent;
     cursor: pointer;
     flex-shrink: 0;
+    border-radius: 8px;
+    transition: background 0.2s ease;
+}
+
+#hamburger:hover {
+    background: var(--bg);
 }
 
 #hamburger span {
@@ -246,7 +263,22 @@ h3 {
     height: 2px;
     background: var(--t);
     border-radius: 2px;
-    transition: all 0.25s ease;
+    transition: transform 0.3s ease, opacity 0.3s ease, width 0.3s ease;
+    transform-origin: center;
+}
+
+/* Animate hamburger → X when drawer is open */
+#hamburger.is-open span:nth-child(1) {
+    transform: translateY(7px) rotate(45deg);
+}
+
+#hamburger.is-open span:nth-child(2) {
+    opacity: 0;
+    width: 0;
+}
+
+#hamburger.is-open span:nth-child(3) {
+    transform: translateY(-7px) rotate(-45deg);
 }
 
 /* ---- Drawer overlay ---- */
@@ -332,41 +364,49 @@ h3 {
     padding: 16px;
 }
 
-#drawer-actions > * {
+#drawer-actions>* {
     width: 100%;
     text-align: center;
 }
 
-/* ---- Mobile responsive ---- */
+/* ---- Desktop (> 768px) ---- */
+@media (min-width: 769px) {
+
+    /* h1 stays normal size on desktop */
+    h1 {
+        font-size: 18px;
+        white-space: nowrap;
+    }
+
+    /* Desktop header: row with all elements */
+    header {
+        flex-wrap: nowrap;
+    }
+
+    /* Keep selectors from stretching too wide */
+    header>#pf,
+    header>#dist {
+        max-width: 200px;
+    }
+}
+
+/* ---- Mobile (≤ 768px) ---- */
 @media (max-width: 768px) {
-    html, body {
+
+    html,
+    body {
         overflow-x: hidden;
         max-width: 100vw;
     }
 
-    /* Show hamburger, hide desktop nav & actions */
-    #hamburger {
-        display: flex;
-    }
+    /* .actions is hidden via inline style on all screens — only the drawer exposes those buttons */
 
-    #tabs,
-    .actions {
-        display: none;
-    }
-
-    /* Stack header vertically: [logo row] then [pf selector] */
+    /* Stack header vertically: [logo row] then [pf selector] then [dist] */
     header {
         flex-direction: column;
         align-items: stretch;
         padding: 10px 14px;
         gap: 8px;
-    }
-
-    /* Top row: hamburger + title side by side */
-    #header-top {
-        display: flex;
-        align-items: center;
-        gap: 10px;
     }
 
     h1 {
@@ -376,17 +416,25 @@ h3 {
         text-align: left;
     }
 
-    /* Portfolio & distributor selectors: full-width below logo */
-    header > #pf,
-    header > #dist {
+
+    /* Portfolio & distributor selectors: full-width below logo row */
+    header>#pf,
+    header>#dist {
         display: block;
         width: 100%;
         max-width: 100%;
     }
 
-    #pf-drawer,
-    #dist-drawer {
-        width: 100%;
+    /* Tabs centered on small screens */
+    #tabs {
+        overflow-x: auto;
+        flex-wrap: nowrap;
+        justify-content: center;
+        scrollbar-width: none;
+    }
+
+    #tabs::-webkit-scrollbar {
+        display: none;
     }
 
     main {
@@ -405,7 +453,8 @@ h3 {
         margin-bottom: 24px;
     }
 
-    th, td {
+    th,
+    td {
         padding: 8px;
         font-size: 13px;
     }
@@ -414,14 +463,14 @@ h3 {
         flex-direction: column;
     }
 
-    .row > * {
+    .row>* {
         width: 100%;
         max-width: 100% !important;
     }
 }
 
 /* ---- Inline edit rows (Transactions & SIP/SWP) ---- */
-tr.edit-row > td {
+tr.edit-row>td {
     background: var(--bg);
     padding: 10px 12px;
     border-top: 2px solid var(--a);
