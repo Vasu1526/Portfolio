@@ -407,9 +407,20 @@ function saveTx(id) {
 
 /* ---------- SIP / SWP SCHEDULER ---------- */
 
+function scheduledTransactionDate(date) {
+    const d = new Date(date + 'T12:00:00Z');
+    const day = d.getUTCDay();
+
+    if (day === 6) d.setUTCDate(d.getUTCDate() + 2);
+    else if (day === 0) d.setUTCDate(d.getUTCDate() + 1);
+
+    return iso(d);
+}
+
 async function runDue(manual) {
     let n = 0;
     const td = today();
+    const tdDate = new Date(td + 'T12:00:00Z');
 
     for (const s of S.sips.filter(s => s.active)) {
         const key = [s.folio, s.code, s.type, s.day].join('|');
@@ -425,10 +436,14 @@ async function runDue(manual) {
             .pop();
 
         const from = [S.ran[key], last].filter(Boolean).sort().pop();
-        const d = new Date((from || td) + 'T12:00:00Z');
+        const monthStart = new Date(
+            Date.UTC(tdDate.getUTCFullYear(), tdDate.getUTCMonth(), 1)
+        );
+        const d = new Date((from || iso(monthStart)) + 'T12:00:00Z');
         let ok = true;
 
         if (from) d.setUTCDate(d.getUTCDate() + 1);
+        if (d > monthStart) d.setTime(monthStart.getTime());
 
         for (; iso(d) <= td; d.setUTCDate(d.getUTCDate() + 1)) {
             const ld = new Date(
@@ -437,9 +452,18 @@ async function runDue(manual) {
 
             if (d.getUTCDate() !== Math.min(s.day, ld)) continue;
 
+            const scheduledDate = iso(d);
+            const transactionDate = scheduledTransactionDate(scheduledDate);
+            if (S.txns.some(t =>
+                t.folio === s.folio &&
+                t.code === s.code &&
+                t.type === s.type &&
+                t.date === transactionDate
+            )) continue;
+
             let nav;
             try {
-                nav = await navOn(s.code, iso(d));
+                nav = await navOn(s.code, transactionDate);
             } catch { }
 
             nav = nav || (S.navs[s.code] || {}).latest;
@@ -452,7 +476,7 @@ async function runDue(manual) {
 
             S.txns.push(mk({
                 id: nextId('AUTO'),
-                date: iso(d),
+                date: transactionDate,
                 code: s.code,
                 folio: s.folio,
                 type: s.type,
