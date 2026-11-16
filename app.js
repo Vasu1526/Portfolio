@@ -59,6 +59,11 @@ function toISO(v) {
     return null;
 }
 
+function formatDate(v) {
+    const date = toISO(v);
+    return date ? date.split('-').reverse().join('-') : String(v ?? '—');
+}
+
 /* ---------- NAV (mfapi.in) ---------- */
 
 const hist = {};
@@ -802,7 +807,7 @@ function commitImp() {
 
 function template() {
     const ws = XLSX.utils.json_to_sheet([{
-        Date: '2024-05-07',
+        Date: '07-05-2024',
         'Scheme Code': 120833,
         'Scheme Name': '',
         AMC: '',
@@ -910,7 +915,7 @@ function exportWb() {
         wb,
         XLSX.utils.json_to_sheet(S.txns.map(t => ({
             'Transaction ID': t.id,
-            Date: t.date,
+            Date: formatDate(t.date),
             'Scheme Code': t.code,
             'Scheme Name': fundNameOf(t.folio, t.code, t.name),
             AMC: t.amc,
@@ -1107,7 +1112,7 @@ const V = {
                 const navCell = mm
                     ? `<span class="nav-ok">${t.nav}</span> <span class="nav-badge" title="Was ${mm.stored.toFixed(4)} → corrected to ${mm.correct.toFixed(4)}">⚠️ fixed</span>`
                     : String(t.nav);
-                const dataRow = `<tr><td>${t.date}</td><td>${esc(fundNameOf(t.folio, t.code, t.name))}</td><td>${t.type}</td><td>${span(t.amount, inr(t.amount))}</td><td>${navCell}</td><td>${n4(t.units)}</td><td>${esc(t.folio)}</td><td>${esc(pfOf(t.folio, t.code))}</td><td>${esc(t.id)}</td><td style="white-space:nowrap"><button onclick="editTx('${t.id}')" title="Edit" style="margin-right:4px">✏️</button><button onclick="delTx('${t.id}')" title="Delete">✕</button></td></tr>`;
+                const dataRow = `<tr><td>${formatDate(t.date)}</td><td>${esc(fundNameOf(t.folio, t.code, t.name))}</td><td>${t.type}</td><td>${span(t.amount, inr(t.amount))}</td><td>${navCell}</td><td>${n4(t.units)}</td><td>${esc(t.folio)}</td><td>${esc(pfOf(t.folio, t.code))}</td><td>${esc(t.id)}</td><td style="white-space:nowrap"><button onclick="editTx('${t.id}')" title="Edit" style="margin-right:4px">✏️</button><button onclick="delTx('${t.id}')" title="Delete">✕</button></td></tr>`;
                 const editRow = isEditing ? `<tr class="edit-row"><td colspan="10"><div class="edit-inline"><label>Date<input type="date" id="etx_date_${t.id}" value="${t.date}" onchange="txDateChanged('${t.id}')"></label><label>Type<select id="etx_type_${t.id}">${m(TYPES, tp => `<option${tp === t.type ? ' selected' : ''}>${tp}</option>`)}</select></label><label>Amount ₹<input type="number" id="etx_amt_${t.id}" step="0.01" value="${Math.abs(t.amount)}"></label><label>NAV<input type="number" id="etx_nav_${t.id}" step="0.0001" value="${t.nav}" placeholder="NAV"></label><button class="p" onclick="saveTx('${t.id}')">💾 Save</button><button onclick="editTx('${t.id}')">Cancel</button></div></td></tr>` : '';
                 return dataRow + editRow;
             }).join('') +
@@ -1176,7 +1181,7 @@ const V = {
                     n.latest || '—',
                     n.prev || '—',
                     n.latest ? span(n.latest - n.prev, pc((n.latest - n.prev) / n.prev)) : '—',
-                    n.date || '—'
+                    formatDate(n.date)
                 ];
             })
         );
@@ -1213,7 +1218,7 @@ const V = {
             (pend.length ? tbl(
                 ['Row', 'Date', 'Scheme', 'Type', 'Amount', 'NAV', 'Folio', 'Result'],
                 pend.map(o => [
-                    o.row, o.date || '—', o.code || '—', o.type || '—',
+                    o.row, formatDate(o.date), o.code || '—', o.type || '—',
                     o.amount || '—', o.nav || '—', o.folio || '—',
                     o.err ? `<span class="err">${o.err}</span>` : '<span class="pos">OK</span>'
                 ])
