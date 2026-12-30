@@ -28,6 +28,7 @@ const cl = n => n > 0 ? 'pos' : n < 0 ? 'neg' : '';
 const sum = (a, k) => a.reduce((s, x) => s + x[k], 0);
 const iso = d => d.toISOString().slice(0, 10);
 const fs = v => String(v ?? '').replace(/\.0$/, '').trim();
+const isSkipped = t => t.status === 'Skipped';
 const PF = () => $('#pf').value;
 const DIST = () => $('#dist') ? $('#dist').value : '';
 const today = () => iso(new Date(Date.now() - new Date().getTimezoneOffset() * 6e4));
@@ -132,7 +133,7 @@ async function verifyTxNavs() {
             if (!h.length) return;
 
             S.txns
-                .filter(t => t.code === code)
+                .filter(t => t.code === code && !isSkipped(t))
                 .forEach(t => {
                     const entry = h.find(x => x.d <= t.date);
                     if (!entry) return;
@@ -184,7 +185,7 @@ const fundNameOf = (fo, c, fallback = '') =>
 
 function xirr(keys, val) {
     const cf = S.txns
-        .filter(t => keys.has(t.folio + '|' + t.code) && t.amount)
+        .filter(t => !isSkipped(t) && keys.has(t.folio + '|' + t.code) && t.amount)
         .map(t => [new Date(t.date), -t.amount]);
 
     cf.push([new Date(), val]);
@@ -218,6 +219,8 @@ function hold() {
     );
 
     txns.forEach(t => {
+        if (isSkipped(t)) return;
+
         const h = mp[t.folio + '|' + t.code] ||
             (mp[t.folio + '|' + t.code] = {
                 folio: t.folio,
@@ -320,27 +323,77 @@ function mk(o) {
     };
 }
 
+function availableUnits(folio, code) {
+    const units = S.txns.reduce((total, t) =>
+        !isSkipped(t) &&
+        String(t.folio) === String(folio) && String(t.code) === String(code)
+            ? total + Math.round(Number(t.units || 0) * 1e4)
+            : total,
+        0
+    );
+    return Math.max(0, units) / 1e4;
+}
+
+function txEntryChanged() {
+    const type = $('#ft');
+    const mode = $('#fmode');
+    const amount = $('#fa');
+    const units = $('#fu');
+    const fund = S.funds[+$('#ff').value];
+    if (!type || !mode || !amount || !units || !fund) return;
+
+    const isRedemption = type.value === 'Redemption';
+    const enterUnits = isRedemption && mode.value === 'units';
+    const available = availableUnits(fund.folio, fund.code);
+
+    mode.hidden = !isRedemption;
+    amount.hidden = enterUnits;
+    amount.required = !enterUnits;
+    units.hidden = !enterUnits;
+    units.required = enterUnits;
+    units.max = String(available);
+    $('#favailable').hidden = !enterUnits;
+    $('#favailable').textContent = `Available: ${n4(available)} units`;
+}
+
 async function addTx(e) {
     e.preventDefault();
 
     const f = S.funds[+$('#ff').value];
     const date = $('#fd').value;
+    const type = $('#ft').value;
+    const enterUnits = type === 'Redemption' && $('#fmode').value === 'units';
+    const enteredValue = enterUnits ? $('#fu').value : $('#fa').value;
+    const value = Number(enteredValue);
+    if (!Number.isFinite(value) || value <= 0) {
+        return toast(enterUnits ? 'Enter valid units' : 'Enter a valid amount');
+    }
+
     let nav = +$('#fn').value;
 
-    if (!nav) {
+    if (!Number.isFinite(nav) || nav <= 0) {
         try {
             nav = await navOn(f.code, date);
         } catch { }
     }
 
-    if (!nav) return toast('NAV not found — enter it manually');
+    if (!Number.isFinite(nav) || nav <= 0) return toast('NAV not found — enter it manually');
+
+    const units = enterUnits ? value : value / nav;
+    if (type === 'Redemption') {
+        const available = availableUnits(f.folio, f.code);
+        if (Math.round(units * 1e4) > Math.round(available * 1e4)) {
+            return toast(`Redemption exceeds available units (${n4(available)})`);
+        }
+    }
 
     S.txns.push(mk({
         date,
         code: f.code,
         folio: f.folio,
-        type: $('#ft').value,
-        amount: +$('#fa').value,
+        type,
+        amount: enterUnits ? value * nav : value,
+        units: type === 'Redemption' ? units : undefined,
         nav
     }));
 
@@ -374,6 +427,19 @@ function editTx(id) {
     render();
 }
 
+function skipTx(id) {
+    const t = S.txns.find(x => x.id === id);
+    if (!t || t.type !== 'SIP' || isSkipped(t)) return;
+    if (!confirm('Skip only this SIP transaction? The recurring SIP schedule will remain active.')) return;
+
+    t.status = 'Skipped';
+    if (S.navMismatch) delete S.navMismatch[id];
+    editTxId = null;
+    save();
+    render();
+    toast('SIP transaction marked as skipped');
+}
+
 async function txDateChanged(id) {
     const dateEl = document.getElementById('etx_date_' + id);
     const navEl  = document.getElementById('etx_nav_' + id);
@@ -395,15 +461,25 @@ function saveTx(id) {
     if (!t) return;
     const date  = document.getElementById('etx_date_' + id).value;
     const nav   = parseFloat(document.getElementById('etx_nav_' + id).value);
-    const amt   = parseFloat(document.getElementById('etx_amt_' + id).value);
+    const amountValue = document.getElementById('etx_amt_' + id).value.trim();
+    const unitsValue = document.getElementById('etx_units_' + id).value.trim();
+    let amt = amountValue === '' ? null : Number(amountValue);
+    let units = unitsValue === '' ? null : Number(unitsValue);
     const type  = document.getElementById('etx_type_' + id).value;
-    if (!date || !nav || !amt) return toast('Fill date, NAV and amount');
+    if (!date || !Number.isFinite(nav) || nav <= 0 ||
+        (amt !== null && (!Number.isFinite(amt) || amt <= 0)) ||
+        (amt === null && units !== null && (!Number.isFinite(units) || units <= 0)) ||
+        (amt === null && units === null)) {
+        return toast('Fill date, NAV and either amount or units');
+    }
+    if (amt === null) amt = nav * units;
+    else units = amt / nav;
     const out = OUT.includes(type);
     t.date   = date;
     t.type   = type;
     t.nav    = nav;
     t.amount = Math.abs(amt) * (out ? -1 : 1);
-    t.units  = +((Math.abs(amt) / nav) * (out ? -1 : 1)).toFixed(4);
+    t.units  = +(Math.abs(units) * (out ? -1 : 1)).toFixed(4);
     editTxId = null;
     save();
     render();
@@ -1112,8 +1188,11 @@ const V = {
                 const navCell = mm
                     ? `<span class="nav-ok">${t.nav}</span> <span class="nav-badge" title="Was ${mm.stored.toFixed(4)} → corrected to ${mm.correct.toFixed(4)}">⚠️ fixed</span>`
                     : String(t.nav);
-                const dataRow = `<tr><td>${formatDate(t.date)}</td><td>${esc(fundNameOf(t.folio, t.code, t.name))}</td><td>${t.type}</td><td>${span(t.amount, inr(t.amount))}</td><td>${navCell}</td><td>${n4(t.units)}</td><td>${esc(t.folio)}</td><td>${esc(pfOf(t.folio, t.code))}</td><td>${esc(t.id)}</td><td style="white-space:nowrap"><button onclick="editTx('${t.id}')" title="Edit" style="margin-right:4px">✏️</button><button onclick="delTx('${t.id}')" title="Delete">✕</button></td></tr>`;
-                const editRow = isEditing ? `<tr class="edit-row"><td colspan="10"><div class="edit-inline"><label>Date<input type="date" id="etx_date_${t.id}" value="${t.date}" onchange="txDateChanged('${t.id}')"></label><label>Type<select id="etx_type_${t.id}">${m(TYPES, tp => `<option${tp === t.type ? ' selected' : ''}>${tp}</option>`)}</select></label><label>Amount ₹<input type="number" id="etx_amt_${t.id}" step="0.01" value="${Math.abs(t.amount)}"></label><label>NAV<input type="number" id="etx_nav_${t.id}" step="0.0001" value="${t.nav}" placeholder="NAV"></label><button class="p" onclick="saveTx('${t.id}')">💾 Save</button><button onclick="editTx('${t.id}')">Cancel</button></div></td></tr>` : '';
+                const typeCell = isSkipped(t)
+                    ? `${esc(t.type)} <small class="muted">Skipped</small>`
+                    : esc(t.type);
+                const dataRow = `<tr><td>${formatDate(t.date)}</td><td>${esc(fundNameOf(t.folio, t.code, t.name))}</td><td>${typeCell}</td><td>${span(t.amount, inr(t.amount))}</td><td>${navCell}</td><td>${n4(t.units)}</td><td>${esc(t.folio)}</td><td>${esc(pfOf(t.folio, t.code))}</td><td>${esc(t.id)}</td><td style="white-space:nowrap"><button onclick="editTx('${t.id}')" title="Edit" style="margin-right:4px">✏️</button><button onclick="delTx('${t.id}')" title="Delete">✕</button></td></tr>`;
+                const editRow = isEditing ? `<tr class="edit-row"><td colspan="10"><div class="edit-inline"><label>Date<input type="date" id="etx_date_${t.id}" value="${t.date}" onchange="txDateChanged('${t.id}')"></label><label>Type<select id="etx_type_${t.id}">${m(TYPES, tp => `<option${tp === t.type ? ' selected' : ''}>${tp}</option>`)}</select></label><label>Amount ₹<input type="number" id="etx_amt_${t.id}" step="0.01" min="0" value="${Math.abs(t.amount)}"></label><label>NAV<input type="number" id="etx_nav_${t.id}" step="0.0001" min="0" value="${t.nav}" placeholder="NAV"></label><label>Units<input type="number" id="etx_units_${t.id}" step="0.0001" min="0" value="${Math.abs(t.units)}"></label><button class="p" onclick="saveTx('${t.id}')">💾 Save</button>${t.type === 'SIP' && !isSkipped(t) ? `<button onclick="skipTx('${t.id}')">Skip this SIP</button>` : ''}<button onclick="editTx('${t.id}')">Cancel</button></div></td></tr>` : '';
                 return dataRow + editRow;
             }).join('') +
             `</tbody></table></div>`;
@@ -1126,7 +1205,7 @@ const V = {
       <button onclick="txPage=${pages - 1};render()" ${txPage === pages - 1 ? 'disabled' : ''}>»</button>
     </div>` : '';
 
-        return `<form class="row" onsubmit="addTx(event)"><input type="date" id="fd" value="${today()}" required><select id="ff">${fopts()}</select><select id="ft">${m(TYPES, t => `<option>${t}</option>`)}</select><input id="fa" type="number" step="0.01" min="0" placeholder="Amount ₹" required><input id="fn" type="number" step="0.0001" placeholder="NAV (auto if blank)"><button class="p">Add</button></form>` +
+        return `<form class="row" onsubmit="addTx(event)"><input type="date" id="fd" value="${today()}" required><select id="ff" onchange="txEntryChanged()">${fopts()}</select><select id="ft" onchange="txEntryChanged()">${m(TYPES, t => `<option>${t}</option>`)}</select><select id="fmode" aria-label="Redemption entry method" onchange="txEntryChanged()" hidden><option value="amount">Amount</option><option value="units">Units</option></select><input id="fa" type="number" step="0.01" min="0" placeholder="Amount ₹" required><input id="fu" type="number" step="0.0001" min="0" placeholder="Units" hidden><span id="favailable" class="muted" style="align-self:center" hidden></span><input id="fn" type="number" step="0.0001" placeholder="NAV (auto if blank)"><button class="p">Add</button></form>` +
             tblTx + pg + `<p class="muted" style="margin-top:10px">Showing ${pd.length} of ${r.length} transactions (Total: ${S.txns.length})</p>`;
     },
 
