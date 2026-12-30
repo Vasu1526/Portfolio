@@ -213,6 +213,386 @@ h3 {
     color: var(--m)
 }
 
+.catalog-page {
+    max-width: 1100px;
+    margin: 0 auto
+}
+
+.catalog-page-header,
+.catalog-add-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px
+}
+
+.catalog-page-header {
+    margin-bottom: 20px
+}
+
+.catalog-page-header h2 {
+    margin: 2px 0 4px
+}
+
+.catalog-page-header p {
+    margin: 0
+}
+
+.catalog-kicker {
+    color: var(--a);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase
+}
+
+.catalog-summary {
+    display: flex;
+    flex-shrink: 0;
+    gap: 8px
+}
+
+.catalog-summary span {
+    padding: 6px 10px;
+    border: 1px solid var(--b);
+    border-radius: 999px;
+    background: var(--c);
+    color: var(--m);
+    white-space: nowrap
+}
+
+.catalog-summary strong {
+    color: var(--t)
+}
+
+.catalog-add-distributor {
+    padding: 14px;
+    border: 1px solid var(--b);
+    border-radius: 12px;
+    background: var(--c)
+}
+
+.catalog-add-distributor>label,
+.catalog-scheme-form label {
+    display: block;
+    color: var(--m);
+    font-size: 12px;
+    font-weight: 650
+}
+
+.catalog-add-row {
+    justify-content: flex-start;
+    margin-top: 6px
+}
+
+.catalog-add-row input {
+    flex: 1;
+    min-width: 0
+}
+
+.distributor-accordion-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 16px
+}
+
+.distributor-accordion {
+    overflow: hidden;
+    border: 1px solid var(--b);
+    border-radius: 10px;
+    background: var(--c)
+}
+
+.distributor-accordion summary {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 13px 16px;
+    cursor: pointer;
+    list-style: none
+}
+
+.distributor-accordion summary::-webkit-details-marker {
+    display: none
+}
+
+.accordion-summary-copy {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    flex-direction: column
+}
+
+.accordion-summary-copy strong {
+    overflow-wrap: anywhere
+}
+
+.accordion-count {
+    padding: 4px 9px;
+    border: 1px solid var(--b);
+    border-radius: 999px;
+    color: var(--m);
+    font-size: 11px;
+    white-space: nowrap
+}
+
+.accordion-chevron {
+    width: 9px;
+    height: 9px;
+    margin: 0 4px 4px 2px;
+    border-right: 2px solid var(--m);
+    border-bottom: 2px solid var(--m);
+    transform: rotate(45deg);
+    transition: transform .15s ease
+}
+
+.distributor-accordion[open] .accordion-chevron {
+    transform: rotate(225deg)
+}
+
+.accordion-content {
+    padding: 0 16px 16px;
+    border-top: 1px solid var(--b)
+}
+
+.distributor-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 12px 0
+}
+
+.distributor-toolbar p {
+    margin: 0
+}
+
+.distributor-settings {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    min-width: 0
+}
+
+.catalog-visibility {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 8px;
+    color: var(--m);
+    font-size: 12px
+}
+
+.visibility-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 4px 7px
+}
+
+.visibility-switch strong {
+    min-width: 42px;
+    font-size: 11px
+}
+
+.visibility-switch-track {
+    position: relative;
+    width: 32px;
+    height: 18px;
+    flex-shrink: 0;
+    border-radius: 999px;
+    background: var(--b);
+    transition: background .15s ease
+}
+
+.visibility-switch-track span {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--c);
+    box-shadow: 0 1px 3px #0004;
+    transition: transform .15s ease
+}
+
+.visibility-switch.on .visibility-switch-track {
+    background: var(--a)
+}
+
+.visibility-switch.on .visibility-switch-track span {
+    transform: translateX(14px)
+}
+
+.catalog-header-actions,
+.scheme-actions {
+    display: flex;
+    flex-shrink: 0;
+    gap: 6px
+}
+
+.catalog-header-actions button,
+.scheme-actions button {
+    padding: 5px 9px;
+    font-size: 12px
+}
+
+.scheme-list {
+    list-style: none;
+    margin: 0 0 14px;
+    padding: 0
+}
+
+.scheme-list li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--b)
+}
+
+.scheme-item-details {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    flex-direction: column;
+    gap: 2px
+}
+
+.scheme-item-details strong {
+    overflow-wrap: anywhere
+}
+
+.scheme-portfolio {
+    color: var(--m);
+    font-size: 11px
+}
+
+.scheme-empty {
+    padding: 12px 0;
+    color: var(--m);
+    font-size: 13px
+}
+
+.catalog-scheme-form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid var(--b);
+    border-radius: 10px;
+    background: var(--bg)
+}
+
+.catalog-scheme-form h4 {
+    grid-column: 1 / -1;
+    margin: 0;
+    font-size: 13px
+}
+
+.catalog-scheme-form label {
+    min-width: 0
+}
+
+.catalog-scheme-form label:first-of-type,
+.catalog-scheme-form>button,
+.catalog-scheme-form>p {
+    grid-column: 1 / -1
+}
+
+.catalog-scheme-form label input,
+.catalog-scheme-form label select {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    margin-top: 4px
+}
+
+.catalog-scheme-form>p {
+    margin: 0;
+    font-size: 12px
+}
+
+.catalog-scheme-form>button {
+    justify-self: start
+}
+
+.catalog-edit {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px
+}
+
+.catalog-edit input,
+.catalog-edit select {
+    flex: 1 1 140px;
+    min-width: 0
+}
+
+button.danger {
+    color: var(--r);
+    border-color: var(--r);
+    background: transparent
+}
+
+button.danger:hover {
+    color: #fff;
+    background: var(--r)
+}
+
+@media (max-width: 600px) {
+    .catalog-page-header {
+        align-items: flex-start;
+        flex-direction: column
+    }
+
+    .catalog-summary {
+        flex-wrap: wrap
+    }
+
+    .catalog-add-row {
+        align-items: stretch;
+        flex-direction: column
+    }
+
+    .distributor-accordion summary {
+        gap: 8px;
+        padding: 12px
+    }
+
+    .accordion-content {
+        padding: 0 12px 12px
+    }
+
+    .distributor-toolbar {
+        align-items: stretch;
+        flex-direction: column
+    }
+
+    .distributor-settings {
+        align-items: stretch;
+        flex-direction: column
+    }
+
+    .catalog-visibility {
+        justify-content: space-between
+    }
+
+    .catalog-scheme-form {
+        grid-template-columns: minmax(0, 1fr)
+    }
+
+    .catalog-scheme-form>* {
+        grid-column: 1
+    }
+}
+
 .err {
     color: var(--r)
 }

@@ -7,7 +7,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 
 let remoteReady = false, syncTimer = null, syncing = false, syncAgain = false;
 const K = 'mfpm.v1', TYPES = ['Lumpsum', 'SIP', 'SWP', 'Redemption', 'Switch-In', 'Switch-Out'], OUT = ['SWP', 'Redemption', 'Switch-Out'];
-const ALL_TABS = [['dash', 'Dashboard'], ['hold', 'Holdings'], ['tx', 'Transactions'], ['sip', 'SIP / SWP'], ['nav', 'NAV'], ['fund', 'Funds'], ['imp', 'Import']];
+const ALL_TABS = [['dash', 'Dashboard'], ['hold', 'Holdings'], ['tx', 'Transactions'], ['sip', 'SIP / SWP'], ['nav', 'NAV'], ['fund', 'Funds'], ['dist', 'Distributors'], ['imp', 'Import']];
 const HEADER_TABS = ALL_TABS.filter(([k]) => ['dash', 'hold', 'tx'].includes(k));
 const DRAWER_TABS = ALL_TABS.filter(([k]) => !['dash', 'hold', 'tx'].includes(k));
 const TABS = ALL_TABS; // keep for compatibility
@@ -81,6 +81,22 @@ async function history(c) {
     }
 
     return hist[c];
+}
+
+async function schemeNameFromInput(value) {
+    const input = String(value || '').trim();
+    if (!/^\d+$/.test(input)) return input;
+    if (!Number.isSafeInteger(Number(input)) || Number(input) <= 0) {
+        throw Error('Enter a valid AMFI number');
+    }
+
+    const response = await fetch('https://api.mfapi.in/mf/' + input);
+    if (!response.ok) throw Error(`AMFI lookup failed (${response.status})`);
+
+    const result = await response.json();
+    const name = result.meta && String(result.meta.scheme_name || '').trim();
+    if (!name) throw Error(`No scheme found for AMFI number ${input}`);
+    return name;
 }
 
 async function navOn(c, date) {
@@ -678,6 +694,273 @@ function saveFund(i) {
     save();
     render();
     toast('Fund updated');
+}
+
+let editDistributorIdx = null, editSchemeKey = null, expandedDistributorIdx = null;
+
+function ensureDistributorCatalog() {
+    let changed = false;
+    if (!Array.isArray(S.distributors)) {
+        S.distributors = [];
+        changed = true;
+    }
+
+    S.distributors.forEach(distributor => {
+        if (typeof distributor.showInSelector !== 'boolean') {
+            distributor.showInSelector = S.funds.some(f =>
+                String(f.distributor || '').trim().toLowerCase() === distributor.name.toLowerCase()
+            );
+            changed = true;
+        }
+
+        if (!Array.isArray(distributor.schemes)) {
+            distributor.schemes = [];
+            changed = true;
+        }
+
+        distributor.schemes = distributor.schemes.map(scheme => {
+            if (typeof scheme === 'string') {
+                changed = true;
+                return { name: scheme, portfolio: '' };
+            }
+            return scheme;
+        });
+    });
+
+    S.funds.forEach(f => {
+        const name = String(f.distributor || '').trim();
+        if (!name) return;
+
+        let distributor = S.distributors.find(d => d.name.toLowerCase() === name.toLowerCase());
+        if (!distributor) {
+            distributor = { name, schemes: [], showInSelector: true };
+            S.distributors.push(distributor);
+            changed = true;
+        }
+
+        const scheme = String(f.name || '').trim();
+        const portfolio = fs(f.portfolio);
+        const existingScheme = distributor.schemes.find(s =>
+            s.name.toLowerCase() === scheme.toLowerCase()
+        );
+        if (scheme && existingScheme && !existingScheme.portfolio && portfolio) {
+            existingScheme.portfolio = portfolio;
+            changed = true;
+        } else if (scheme && !distributor.schemes.some(s =>
+            s.name.toLowerCase() === scheme.toLowerCase() &&
+            s.portfolio === portfolio
+        )) {
+            distributor.schemes.push({ name: scheme, portfolio });
+            changed = true;
+        }
+    });
+
+    return changed;
+}
+
+function addDistributor(e) {
+    e.preventDefault();
+    const name = $('#newDistributor').value.trim();
+    if (!name) return toast('Enter a distributor name');
+    if (S.distributors.some(d => d.name.toLowerCase() === name.toLowerCase())) {
+        return toast('That distributor already exists');
+    }
+
+    S.distributors.push({ name, schemes: [], showInSelector: false });
+    expandedDistributorIdx = S.distributors.length - 1;
+    save();
+    render();
+    toast('Distributor added');
+}
+
+function editDistributor(i) {
+    editDistributorIdx = editDistributorIdx === i ? null : i;
+    editSchemeKey = null;
+    expandedDistributorIdx = i;
+    render();
+}
+
+function toggleDistributorAccordion(i, open) {
+    if (open) {
+        expandedDistributorIdx = i;
+        document.querySelectorAll('.distributor-accordion').forEach((accordion, index) => {
+            if (index !== i) accordion.open = false;
+        });
+    } else if (expandedDistributorIdx === i) {
+        expandedDistributorIdx = null;
+    }
+}
+
+function toggleDistributorSelector(i) {
+    const distributor = S.distributors[i];
+    if (!distributor) return;
+    distributor.showInSelector = !distributor.showInSelector;
+    expandedDistributorIdx = i;
+    save();
+    render();
+}
+
+function saveDistributor(i) {
+    const distributor = S.distributors[i];
+    if (!distributor) return;
+    const name = document.getElementById('edistributor_' + i).value.trim();
+    if (!name) return toast('Enter a distributor name');
+    if (S.distributors.some((d, index) =>
+        index !== i && d.name.toLowerCase() === name.toLowerCase()
+    )) return toast('That distributor already exists');
+
+    const oldName = distributor.name;
+    distributor.name = name;
+    S.funds.forEach(f => {
+        if (String(f.distributor || '').toLowerCase() === oldName.toLowerCase()) {
+            f.distributor = name;
+        }
+    });
+    editDistributorIdx = null;
+    expandedDistributorIdx = i;
+    save();
+    render();
+    toast('Distributor updated');
+}
+
+function deleteDistributor(i) {
+    const distributor = S.distributors[i];
+    if (!distributor) return;
+    const linkedFunds = S.funds.filter(f =>
+        String(f.distributor || '').trim().toLowerCase() === distributor.name.toLowerCase()
+    );
+    const message = `Delete distributor "${distributor.name}"? ${linkedFunds.length} linked fund record(s) will be kept, but their distributor association will be cleared. Transactions and schedules will be kept.`;
+    if (!confirm(message)) return;
+
+    linkedFunds.forEach(f => { f.distributor = ''; });
+    S.distributors.splice(i, 1);
+    editDistributorIdx = null;
+    editSchemeKey = null;
+    expandedDistributorIdx = S.distributors.length
+        ? Math.min(i, S.distributors.length - 1)
+        : null;
+    save();
+    render();
+    toast('Distributor deleted; fund history was kept');
+}
+
+async function addScheme(e, i) {
+    e.preventDefault();
+    const distributor = S.distributors[i];
+    if (!distributor) return;
+    const input = document.getElementById('newScheme_' + i);
+    const schemeInput = input.value.trim();
+    const portfolio = document.getElementById('newSchemePortfolio_' + i).value;
+    const folio = fs(document.getElementById('newSchemeFolio_' + i).value);
+    const schemeCodeInput = document.getElementById('newSchemeCode_' + i).value.trim();
+    if (!schemeInput) return toast('Enter a scheme name or AMFI number');
+    if (!portfolio) return toast('Select a portfolio');
+    if (!folio) return toast('Enter a folio number');
+
+    const code = /^\d+$/.test(schemeInput) ? Number(schemeInput) : Number(schemeCodeInput);
+    if (!Number.isSafeInteger(code) || code <= 0) {
+        return toast('Enter a valid AMFI number, or provide one with the scheme name');
+    }
+
+    let name;
+    try {
+        name = await schemeNameFromInput(schemeInput);
+    } catch (error) {
+        return toast(error.message || 'Could not look up that AMFI number');
+    }
+    if (S.funds.some(f => fs(f.folio) === folio && +f.code === code)) {
+        return toast('That scheme already exists for this folio');
+    }
+
+    if (!distributor.schemes.some(s =>
+        s.name.toLowerCase() === name.toLowerCase() && s.portfolio === portfolio
+    )) {
+        distributor.schemes.push({ name, portfolio });
+    }
+    S.funds.push({
+        distributor: distributor.name,
+        folio,
+        portfolio,
+        code,
+        name,
+        amc: '',
+        category: '',
+        plan: '',
+        option: ''
+    });
+    expandedDistributorIdx = i;
+    save();
+    render();
+    toast('Scheme added to portfolio and distributor');
+}
+
+function deleteScheme(i, j) {
+    const distributor = S.distributors[i];
+    const scheme = distributor && distributor.schemes[j];
+    if (!scheme) return;
+    const linkedFunds = S.funds.filter(f =>
+        String(f.distributor || '').trim().toLowerCase() === distributor.name.toLowerCase() &&
+        String(f.name || '').trim().toLowerCase() === scheme.name.toLowerCase() &&
+        (!scheme.portfolio || fs(f.portfolio) === scheme.portfolio)
+    );
+    const portfolioLabel = scheme.portfolio ? ` in portfolio "${scheme.portfolio}"` : '';
+    const message = `Delete "${scheme.name}"${portfolioLabel} from ${distributor.name}? ${linkedFunds.length} linked fund record(s) will be kept, but their distributor association will be cleared. Transactions and schedules will be kept.`;
+    if (!confirm(message)) return;
+
+    linkedFunds.forEach(f => { f.distributor = ''; });
+    distributor.schemes.splice(j, 1);
+    editSchemeKey = null;
+    expandedDistributorIdx = i;
+    save();
+    render();
+    toast('Scheme deleted; fund history was kept');
+}
+
+function editScheme(i, j) {
+    editSchemeKey = `${i}|${j}`;
+    editDistributorIdx = null;
+    expandedDistributorIdx = i;
+    render();
+}
+
+async function saveScheme(i, j) {
+    const distributor = S.distributors[i];
+    if (!distributor || !distributor.schemes[j]) return;
+    const input = document.getElementById(`escheme_${i}_${j}`);
+    if (!input.value.trim()) return toast('Enter a scheme name or AMFI number');
+    let name;
+    try {
+        name = await schemeNameFromInput(input.value);
+    } catch (error) {
+        return toast(error.message || 'Could not look up that AMFI number');
+    }
+    if (distributor.schemes.some((scheme, index) =>
+        index !== j &&
+        scheme.name.toLowerCase() === name.toLowerCase() &&
+        scheme.portfolio === distributor.schemes[j].portfolio
+    )) return toast('That scheme already exists for this portfolio');
+
+    const oldScheme = distributor.schemes[j];
+    const oldName = oldScheme.name;
+    const affectedFunds = S.funds.filter(f =>
+        String(f.distributor || '').toLowerCase() === distributor.name.toLowerCase() &&
+        String(f.name || '').toLowerCase() === oldName.toLowerCase() &&
+        (!oldScheme.portfolio || fs(f.portfolio) === oldScheme.portfolio)
+    );
+    distributor.schemes[j].name = name;
+    affectedFunds.forEach(f => {
+        f.name = name;
+        S.txns.filter(t => t.folio === f.folio && t.code === f.code)
+            .forEach(t => { t.name = name; });
+        S.sips.filter(s => s.folio === f.folio && s.code === f.code)
+            .forEach(s => { s.name = name; });
+    });
+
+    editSchemeKey = null;
+    expandedDistributorIdx = i;
+    save();
+    render();
+    toast('Scheme updated');
 }
 
 
@@ -1289,6 +1572,92 @@ const V = {
         return `<h3>Fund directory</h3><div class="tw"><table><thead><tr>${m(['Portfolio ID', 'Scheme code', 'Scheme name', 'Folio', 'AMC', 'Distributor', 'Plan', 'Option', 'Category', ''], h => `<th>${h}</th>`)}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
     },
 
+    dist() {
+        const portfolios = [...new Set(
+            S.funds.map(f => fs(f.portfolio)).filter(Boolean)
+        )];
+        const schemeCount = S.distributors.reduce((count, distributor) =>
+            count + distributor.schemes.length, 0
+        );
+        const distributors = S.distributors.map((d, i) => {
+            const editingDistributor = editDistributorIdx === i;
+            const editingScheme = editSchemeKey && Number(editSchemeKey.split('|')[0]) === i;
+            const isOpen = expandedDistributorIdx === i || editingDistributor || editingScheme;
+            const distributorEditor = editingDistributor
+                ? `<form class="catalog-edit" onsubmit="saveDistributor(${i});return false"><input id="edistributor_${i}" value="${esc(d.name)}" aria-label="Distributor name" required><button class="p">Save</button><button type="button" onclick="editDistributor(${i})">Cancel</button></form>`
+                : '';
+            const distributorActions = editingDistributor
+                ? `<div class="catalog-header-actions"><button type="button" class="danger" onclick="deleteDistributor(${i})">Delete distributor</button></div>`
+                : `<div class="catalog-header-actions"><button type="button" onclick="editDistributor(${i})">Rename</button><button type="button" class="danger" onclick="deleteDistributor(${i})">Delete distributor</button></div>`;
+            const selectorToggle = `<div class="catalog-visibility">
+                <span>Dashboard distributor list</span>
+                <button type="button" class="visibility-switch ${d.showInSelector ? 'on' : ''}" role="switch" aria-checked="${d.showInSelector}" aria-label="Show ${esc(d.name)} in the dashboard distributor list" onclick="toggleDistributorSelector(${i})">
+                    <span class="visibility-switch-track"><span></span></span>
+                    <strong>${d.showInSelector ? 'Shown' : 'Hidden'}</strong>
+                </button>
+            </div>`;
+            const schemes = d.schemes.map((scheme, j) => {
+                const editing = editSchemeKey === `${i}|${j}`;
+                return `<li>${editing
+                    ? `<form class="catalog-edit scheme-edit-form" onsubmit="saveScheme(${i},${j});return false"><input id="escheme_${i}_${j}" value="${esc(scheme.name)}" aria-label="Scheme name or AMFI number" required><button class="p">Save</button><button type="button" onclick="editScheme(${i},${j})">Cancel</button></form>`
+                    : `<div class="scheme-item-details"><strong>${esc(scheme.name)}</strong><span class="scheme-portfolio">${scheme.portfolio ? 'Portfolio: ' + esc(scheme.portfolio) : 'Portfolio not assigned'}</span></div><div class="scheme-actions"><button type="button" onclick="editScheme(${i},${j})">Edit</button><button type="button" class="danger" onclick="deleteScheme(${i},${j})">Delete</button></div>`}</li>`;
+            }).join('');
+
+            const portfolioOptions = portfolios.map(portfolio =>
+                `<option value="${esc(portfolio)}">${esc(portfolio)}</option>`
+            ).join('');
+
+            return `<details class="distributor-accordion" ${isOpen ? 'open' : ''} ontoggle="toggleDistributorAccordion(${i}, this.open)">
+                <summary>
+                    <span class="accordion-summary-copy"><span class="catalog-kicker">Distributor</span><strong>${esc(d.name)}</strong></span>
+                    <span class="accordion-count">${d.schemes.length} scheme${d.schemes.length === 1 ? '' : 's'}</span>
+                    <span class="accordion-chevron" aria-hidden="true"></span>
+                </summary>
+                <div class="accordion-content">
+                    <div class="distributor-toolbar">
+                        <div class="distributor-settings">
+                            ${distributorEditor || '<p class="muted">Manage schemes and portfolios for this distributor.</p>'}
+                            ${selectorToggle}
+                        </div>
+                        ${distributorActions}
+                    </div>
+                    <ul class="scheme-list">${schemes || '<li class="scheme-empty">No schemes yet</li>'}</ul>
+                    <form class="catalog-scheme-form" onsubmit="addScheme(event,${i})">
+                        <h4>Add scheme</h4>
+                        <label>Scheme name or AMFI number<input id="newScheme_${i}" placeholder="e.g. 123456" aria-label="Scheme name or AMFI number" required></label>
+                        <label>AMFI code <span class="muted">(if entering a name)</span><input id="newSchemeCode_${i}" type="number" min="1" step="1" placeholder="Optional when using AMFI number" aria-label="AMFI code if entering a name"></label>
+                        <label>Portfolio<select id="newSchemePortfolio_${i}" aria-label="Portfolio" required><option value="">Select portfolio</option>${portfolioOptions}</select></label>
+                        <label>Folio number<input id="newSchemeFolio_${i}" placeholder="Enter folio number" aria-label="Folio number" required></label>
+                        <button class="p" ${portfolios.length ? '' : 'disabled'}>Add scheme</button>
+                        ${portfolios.length ? '' : '<p class="muted">Import a fund first to create a portfolio.</p>'}
+                    </form>
+                </div>
+            </details>`;
+        }).join('');
+
+        return `<div class="catalog-page">
+            <div class="catalog-page-header">
+                <div>
+                    <span class="catalog-kicker">Portfolio setup</span>
+                    <h2>Distributors &amp; schemes</h2>
+                    <p class="muted">Choose which distributors appear in the dashboard selector. Hidden distributors stay available here. Deleting a catalog entry preserves funds, transactions, and schedules.</p>
+                </div>
+                <div class="catalog-summary">
+                    <span><strong>${S.distributors.length}</strong> distributors</span>
+                    <span><strong>${schemeCount}</strong> schemes</span>
+                </div>
+            </div>
+            <form class="catalog-add-distributor" onsubmit="addDistributor(event)">
+                <label for="newDistributor">Add a distributor</label>
+                <div class="catalog-add-row">
+                    <input id="newDistributor" placeholder="Enter distributor name" aria-label="Distributor name" required>
+                    <button class="p">Add distributor</button>
+                </div>
+            </form>
+            <div class="distributor-accordion-list">${distributors || '<p class="empty">No distributors yet. Add one above to get started.</p>'}</div>
+        </div>`;
+    },
+
     imp() {
         const ok = pend.filter(o => !o.err).length;
 
@@ -1308,8 +1677,14 @@ const V = {
 };
 
 function render() {
+    if (ensureDistributorCatalog()) save();
+
     const pfs = [...new Set(S.funds.map(f => f.portfolio))];
-    const dists = [...new Set(S.funds.map(f => f.distributor).filter(Boolean))];
+    const dists = [...new Set(
+        S.distributors.filter(d => d.showInSelector)
+            .map(d => String(d.name || '').trim())
+            .filter(Boolean)
+    )];
     const cur = PF();
     const curDist = DIST();
 
@@ -1325,7 +1700,7 @@ function render() {
         ([k, l]) => `<a href="#${k}" class="${k === tab ? 'on' : ''}">${l}</a>`
     );
 
-    // Drawer: only tabs NOT shown in the header (SIP/SWP, NAV, Funds, Import)
+    // Drawer: tabs not shown in the header.
     const drawerNav = document.getElementById('drawer-tabs');
     if (drawerNav) {
         drawerNav.innerHTML = m(
@@ -1337,7 +1712,7 @@ function render() {
         });
     }
 
-    $('#view').innerHTML = S.funds.length || tab === 'imp'
+    $('#view').innerHTML = S.funds.length || tab === 'imp' || tab === 'dist'
         ? V[tab]()
         : '<div class="empty"><h2>No data yet</h2><p>Click <b>Load workbook</b> and pick your Main_Mutual_Fund_Portfolio_Manager.xlsx</p></div>';
 
